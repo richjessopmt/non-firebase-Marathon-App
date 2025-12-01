@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Marathon Progress Tracker (Local)</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom Styles */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9; /* Slate 100 */
+        }
+        .container {
+            max-width: 1400px;
+        }
+        /* Highlight for the current day's cell */
+        .current-day {
+            background-color: #fef3c7; /* Amber 100 */
+            border: 2px solid #f59e0b;
+        }
+        /* Highlight for the entire current week */
+        .current-week-row {
+            background-color: #eff6ff; /* Blue 50 */
+            border-left: 4px solid #3b82f6; /* Blue 500 */
+        }
+        /* Style for completed runs */
+        .completed-cell {
+            background-color: #d1fae5; /* Green 100 */
+            color: #065f46; /* Green 800 */
+            font-weight: 600;
+        }
+        /* Style for the Long Run column (now Saturday) to emphasize it */
+        .long-run-cell {
+            background-color: #f0fdf4; /* Light green */
+            font-weight: 700;
+            color: #166534;
+        }
+        /* Styling for the hidden checkbox and the visible checkmark */
+        input[type="checkbox"] {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            cursor: pointer;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #9ca3af;
+            border-radius: 4px;
+            margin: 0;
+            transition: background-color 0.2s, border-color 0.2s;
+            position: relative;
+        }
+
+        input[type="checkbox"]:checked {
+            background-color: #10b981; /* Emerald 500 */
+            border-color: #10b981;
+        }
+
+        input[type="checkbox"]:checked::after {
+            content: '✓';
+            color: white;
+            font-size: 14px;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        /* Scrollbar styling for better visibility on mobile */
+        ::-webkit-scrollbar {
+            height: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="container mx-auto bg-white shadow-2xl rounded-2xl p-4 lg:p-8">
+
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-extrabold text-gray-900 mb-2">Marathon Training Progress 🏃</h1>
+            <p class="text-lg text-gray-600">Plan: 24 Weeks | Target: June 7, 2026</p>
+            <p class="text-sm text-gray-500 mt-1">Storage: <span id="user-id-display" class="font-mono text-xs bg-gray-100 p-1 rounded-md">Local Browser Storage</span></p>
+        </header>
+
+        <!-- Loading/Error Indicator -->
+        <div id="status-message" class="text-center p-3 mb-6 rounded-lg bg-green-100 text-green-700 font-medium">
+            Application loaded successfully! Your progress is saved in this browser.
+        </div>
+
+        <!-- Run Due Today Card -->
+        <div id="daily-prompt-card" class="mb-8 p-4 md:p-6 bg-yellow-50 border-t-4 border-yellow-500 rounded-xl shadow-lg transition-all duration-300 hidden">
+            <h2 class="text-2xl font-bold text-yellow-800 flex items-center mb-2">
+                <i class="fas fa-shoe-prints mr-3"></i> Today's Activity
+            </h2>
+            <p class="text-xl text-gray-700">
+                <span id="due-today-week" class="font-semibold"></span>: 
+                <span id="due-today-run" class="text-yellow-900 font-extrabold"></span>
+            </p>
+        </div>
+
+        <!-- Key Legend -->
+        <div class="mb-6 p-4 bg-gray-50 rounded-xl shadow-inner text-sm">
+            <h2 class="text-xl font-bold text-gray-800 mb-2">Key:</h2>
+            <div class="flex flex-wrap gap-4 md:gap-8">
+                <p><strong>Mi:</strong> Miles</p>
+                <p><strong>S:</strong> Strength Training</p>
+                <p><strong>CT:</strong> Cross-Train</p>
+                <p><span class="inline-block w-4 h-4 bg-fef3c7 border-2 border-f59e0b rounded-sm mr-1"></span> Current Day</p>
+                <p><span class="inline-block w-4 h-4 bg-d1fae5 rounded-sm mr-1"></span> Completed Run</p>
+            </div>
+        </div>
+
+        <!-- Training Plan Table -->
+        <div class="overflow-x-auto rounded-xl border border-gray-200 shadow-md">
+            <table class="min-w-full table-auto text-sm">
+                <thead class="sticky top-0 shadow-lg">
+                    <tr class="bg-indigo-600 text-white uppercase">
+                        <th class="rounded-tl-xl p-3">Wk</th>
+                        <th class="p-3">Date Range</th>
+                        <th class="p-3">Mon (S)</th>
+                        <th class="p-3">Tue (Run)</th>
+                        <th class="p-3">Wed (Run/Workout)</th>
+                        <th class="p-3">Thu (Run)</th>
+                        <th class="p-3">Fri (Rest)</th>
+                        <th class="p-3 bg-indigo-700">Sat (Long Run)</th>
+                        <th class="p-3">Sun (Rest)</th>
+                        <th class="rounded-tr-xl p-3">Total (Mi)</th>
+                    </tr>
+                </thead>
+                <tbody id="training-plan-body" class="divide-y divide-gray-200">
+                    <!-- Table rows injected by JavaScript -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Font Awesome for icons -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/js/all.min.js"></script>
+
+    <script type="module">
+        // --- LOCAL STORAGE KEY ---
+        const LOCAL_STORAGE_KEY = 'marathonProgressTracker';
+
+        // --- GLOBAL CONSTANTS ---
+        const START_DATE = new Date('11/16/2025');
+        const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+        let currentProgress = {};
+        
+        // --- TRAINING PLAN DATA (Simplified version) ---
+        const plan = [
+            { runs: ['S', '2 Mi', '2 Mi', '2 Mi', 'Rest', 'CT', '3 Mi'], total: 9 }, // Wk 1 (Nov 16)
+            { runs: ['S', '2 Mi', '2 Mi', '2 Mi', 'Rest', 'CT', '4 Mi'], total: 10 },
+            { runs: ['S', '2 Mi', '2 Mi', '2 Mi', 'Rest', 'CT', '5 Mi'], total: 11 },
+            { runs: ['S', '2 Mi', '2 Mi', '2 Mi', 'Rest', 'CT', '3 Mi'], total: 9 }, // Wk 4 Cutback
+            { runs: ['S', '3 Mi', '3 Mi', '3 Mi', 'Rest', 'CT', '6 Mi'], total: 15 },
+            { runs: ['S', '3 Mi', '3 Mi', '3 Mi', 'Rest', 'CT', '7 Mi'], total: 16 },
+            { runs: ['S', '4 Mi', '3 Mi', '3 Mi', 'Rest', 'CT', '8 Mi'], total: 18 },
+            { runs: ['S', '3 Mi', '3 Mi', '2 Mi', 'Rest', 'CT', '5 Mi'], total: 13 }, // Wk 8 Cutback
+            { runs: ['S', '4 Mi', 'Tempo 3 Mi', '3 Mi', 'Rest', 'CT', '10 Mi'], total: 20 },
+            { runs: ['S', '4 Mi', 'Speed 3 Mi', '3 Mi', 'Rest', 'CT', '11 Mi'], total: 21 },
+            { runs: ['S', '5 Mi', 'Tempo 3 Mi', '4 Mi', 'Rest', 'CT', '12 Mi'], total: 24 },
+            { runs: ['S', '4 Mi', '3 Mi', '2 Mi', 'Rest', 'CT', '7 Mi'], total: 16 }, // Wk 12 Cutback
+            { runs: ['S', '5 Mi', 'Speed 4 Mi', '4 Mi', 'Rest', 'CT', '13 Mi'], total: 26 },
+            { runs: ['S', '5 Mi', 'Tempo 4 Mi', '4 Mi', 'Rest', 'CT', '14 Mi'], total: 27 },
+            { runs: ['S', '6 Mi', 'Speed 4 Mi', '5 Mi', 'Rest', 'CT', '16 Mi'], total: 31 },
+            { runs: ['S', '4 Mi', '3 Mi', '3 Mi', 'Rest', 'CT', '10 Mi'], total: 20 }, // Wk 16 Cutback
+            { runs: ['S', '6 Mi', 'Tempo 5 Mi', '5 Mi', 'Rest', 'CT', '18 Mi'], total: 34 },
+            { runs: ['S', '6 Mi', 'Speed 5 Mi', '5 Mi', 'Rest', 'CT', '20 Mi'], total: 36 },
+            { runs: ['S', '7 Mi', '6 Mi', '5 Mi', 'Rest', 'CT', '22 Mi'], total: 38 }, // Wk 19 Peak
+            { runs: ['S', '4 Mi', '3 Mi', '3 Mi', 'Rest', 'CT', '10 Mi'], total: 20 }, // Wk 20 Cutback
+            { runs: ['S', '5 Mi', '4 Mi', '3 Mi', 'Rest', 'CT', '12 Mi'], total: 24 }, // Wk 21 Final Mid-Distance
+            { runs: ['S', '4 Mi', '3 Mi', '2 Mi', 'Rest', 'CT', '8 Mi'], total: 17 }, // Wk 22 Taper 1
+            { runs: ['S', '3 Mi', '2 Mi', '2 Mi', 'Rest', 'CT', '4 Mi'], total: 11 }, // Wk 23 Taper 2
+            { runs: ['S', '2 Mi', '1 Mi', '1 Mi', 'Rest', 'Rest', 'MARATHON! (26.2)'], total: 30.2 } // Wk 24 Race Week
+        ];
+
+        // --- PLAN MODIFICATION: Long Run from Sun (Index 6) to Sat (Index 5) ---
+        plan.forEach(week => {
+            const longRunActivity = week.runs[6]; // Get the Sunday LR
+            week.runs[6] = 'Rest';              // Set Sunday to Rest (Index 6)
+            week.runs[5] = longRunActivity;     // Set Saturday to the LR (Index 5, replacing CT)
+        });
+
+        // --- LOCAL STORAGE DATA HANDLING ---
+
+        /**
+         * Loads progress from local storage and initializes the app.
+         */
+        function loadProgress() {
+            try {
+                const storedData = localStorage.getItem(LOCAL_STORAGE_KEY);
+                currentProgress = storedData ? JSON.parse(storedData) : {};
+                renderPlan(currentProgress);
+            } catch (error) {
+                console.error("Error loading progress from localStorage:", error);
+                document.getElementById('status-message').className = 'p-3 mb-6 rounded-lg bg-red-100 text-red-700 font-medium';
+                document.getElementById('status-message').textContent = 'Error loading progress. Your browser might be blocking local storage.';
+            }
+        }
+
+        /**
+         * Saves the completion status of a single run to local storage.
+         * @param {string} key - The data key (e.g., "W1_Tue").
+         * @param {boolean} completed - The new status (true/false).
+         */
+        function saveRunStatus(key, completed) {
+            try {
+                currentProgress[key] = completed;
+                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(currentProgress));
+                // Re-render immediately to show state change
+                renderPlan(currentProgress); 
+            } catch (error) {
+                console.error("Error saving run status to localStorage:", error);
+                document.getElementById('status-message').className = 'p-3 mb-6 rounded-lg bg-red-100 text-red-700 font-medium';
+                document.getElementById('status-message').textContent = `Save Error: Could not save progress to local storage. ${error.message}`;
+            }
+        }
+
+        // --- DATE AND CALCULATION UTILITIES ---
+
+        /**
+         * Calculates the week number and day index relative to the plan start.
+         * @returns {{weekNumber: number, dayIndex: number}}
+         */
+        function getCurrentPlanPosition() {
+            const today = new Date();
+            const diffTime = today.getTime() - START_DATE.getTime();
+            const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+            
+            const weekNumber = Math.min(Math.floor(diffDays / 7) + 1, plan.length); // Capped at 24
+            
+            const todayDayOfWeek = today.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+
+            // Mon=0, Tue=1, Wed=2, Thu=3, Fri=4, Sat=5, Sun=6
+            const planIndexMap = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 0: 6 };
+            const currentPlanDayIndex = planIndexMap[todayDayOfWeek];
+
+            return { weekNumber, dayIndex: currentPlanDayIndex, todayDayOfWeek: todayDayOfWeek };
+        }
+
+        /**
+         * Formats a date string to a readable range (e.g., Nov 16 - Nov 22).
+         */
+        function formatDateRange(weekIndex) {
+            const daysInMs = 1000 * 60 * 60 * 24;
+            const weekStartMs = START_DATE.getTime() + (weekIndex * 7 * daysInMs);
+            const weekEndMs = weekStartMs + (6 * daysInMs);
+
+            const start = new Date(weekStartMs);
+            const end = new Date(weekEndMs);
+            
+            const options = { month: 'short', day: 'numeric' };
+            const optionsYear = { month: 'short', day: 'numeric', year: 'numeric' };
+
+            const showStartYear = end.getFullYear() !== start.getFullYear();
+            const startFormat = showStartYear ? optionsYear : options;
+
+            const startStr = start.toLocaleDateString('en-US', startFormat);
+            const endStr = end.toLocaleDateString('en-US', optionsYear);
+            
+            return `${startStr} - ${endStr}`;
+        }
+
+
+        // --- RENDERING AND INTERACTIVITY ---
+
+        /**
+         * Renders the training plan table based on the fetched progress.
+         * @param {object} progress - Object containing completed run keys.
+         */
+        function renderPlan(progress = {}) {
+            const tbody = document.getElementById('training-plan-body');
+            tbody.innerHTML = '';
+            
+            const { weekNumber: currentWeek, dayIndex: currentDayIndex } = getCurrentPlanPosition();
+            let todayRun = null;
+
+            plan.forEach((weekData, index) => {
+                const weekNum = index + 1;
+                const isCurrentWeek = weekNum === currentWeek;
+
+                const row = document.createElement('tr');
+                row.className = `transition-all duration-300 ${isCurrentWeek ? 'current-week-row' : 'text-gray-700 hover:bg-gray-50'}`;
+                
+                let rowContent = `<td class="font-bold p-3">${weekNum}</td>`;
+                
+                // Date Range Cell
+                rowContent += `<td class="p-3">${formatDateRange(index)}</td>`;
+
+                // Daily Runs Cells (Mon to Sun)
+                weekData.runs.forEach((run, runIndex) => {
+                    const dayKey = DAY_NAMES[runIndex];
+                    const dataKey = `W${weekNum}_${dayKey}`;
+                    const isCompleted = progress[dataKey] === true;
+                    // Long Run is now on Saturday (Index 5)
+                    const isLongRun = runIndex === 5; 
+                    const isToday = isCurrentWeek && runIndex === currentDayIndex;
+                    
+                    if (isToday) {
+                        todayRun = { week: `Week ${weekNum}, ${dayKey}`, run: run };
+                    }
+
+                    // Determine cell classes
+                    let cellClass = 'p-3 text-center';
+                    cellClass += isLongRun ? ' long-run-cell' : '';
+                    cellClass += isCompleted ? ' completed-cell' : ' bg-white';
+                    cellClass += isToday ? ' current-day shadow-inner' : '';
+
+                    // Create content: Run description + Checkbox
+                    let displayContent = `<span class="${isCompleted ? 'line-through text-gray-500' : 'font-medium'}">${run}</span>`;
+
+                    // Checkbox element for activities that aren't 'Rest' or Race Day
+                    if (run !== 'Rest' && run !== 'MARATHON! (26.2)') {
+                        const checkbox = `
+                            <label class="inline-flex items-center space-x-2 mt-1 justify-center w-full">
+                                <input 
+                                    type="checkbox" 
+                                    data-key="${dataKey}"
+                                    ${isCompleted ? 'checked' : ''}
+                                    onchange="window.saveProgressToggle(this)"
+                                />
+                            </label>
+                        `;
+                        displayContent += checkbox;
+                    }
+
+                    rowContent += `<td class="${cellClass}">${displayContent}</td>`;
+                });
+
+                // Total Weekly Mileage Cell
+                rowContent += `<td class="font-bold text-gray-900 p-3">${weekData.total}</td>`;
+
+                row.innerHTML = rowContent;
+                tbody.appendChild(row);
+            });
+            
+            // Update the Daily Prompt Card
+            updateDailyPromptCard(todayRun);
+
+            // Export save function to the global scope for the onchange handler
+            window.saveProgressToggle = (checkbox) => {
+                saveRunStatus(checkbox.dataset.key, checkbox.checked);
+            };
+        }
+
+        /**
+         * Updates the card displaying the run due today.
+         * @param {{week: string, run: string}|null} todayRun
+         */
+        function updateDailyPromptCard(todayRun) {
+            const card = document.getElementById('daily-prompt-card');
+            if (todayRun) {
+                document.getElementById('due-today-week').textContent = todayRun.week;
+                document.getElementById('due-today-run').textContent = todayRun.run;
+                card.classList.remove('hidden');
+                
+                // Scroll to the current week
+                const currentWeekRow = document.querySelector('.current-week-row');
+                if (currentWeekRow) {
+                     setTimeout(() => currentWeekRow.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200);
+                }
+
+            } else {
+                // If today is outside the plan dates
+                card.classList.add('hidden');
+            }
+        }
+
+        // --- START APPLICATION ---
+        // Run application initialization on load
+        window.onload = loadProgress;
+    </script>
+</body>
+</html>
